@@ -28,21 +28,19 @@ import plotly.express as px
 import requests
 import streamlit as st
 
-
+# ------------------------------------------
 # 1. Leer los estadios
+# ------------------------------------------
 
 
 def nombre_real(estadio):
-    """
-    Los estadios vienen como "Atlanta Stadium (Mercedes-Benz Stadium)":
-    el nombre que usa la FIFA y entre paréntesis el nombre real, este es el 
-    que aparece en OpenStreetMap.
-    """
+    """Saca el nombre real del estadio, que va entre paréntesis (es el que usa OpenStreetMap)"""
+
     # Hay que sacar lo que está entre paréntesis con regex
     encontrado = re.search(r"\(([^)]+)\)", estadio)
     if encontrado:
         return encontrado.group(1)
-    return estadio     # si no hay paréntesis ponemos el nombre tal cual
+    return estadio     # si no hay paréntesis lo dejamos igual
 
 
 def leer_estadios():
@@ -55,14 +53,14 @@ def leer_estadios():
     estadios = partidos[["estadio", "ciudad_partido", "pais_partido"]].drop_duplicates()
     estadios = estadios.reset_index(drop=True)
     estadios["nombre_real"] = estadios["estadio"].apply(nombre_real)
-    estadios.to_excel("estadiosWC26.xlsx", index=False)
+    estadios.to_excel("estadiosWC26.xlsx", index=False)        # Excel con los nombres de los estadios
     return estadios 
 
 
 
-
+# ------------------------------------------
 # 2. Consultar las coordenadas
-
+# ------------------------------------------
 
 
 # Para pasar de un nombre a coordenadas con Nominatim (buscador oficial de OSM)
@@ -75,11 +73,11 @@ def buscar_coordenadas(texto, pais=None):
     
     params = {"q": texto, "format": "jsonv2", "limit": 5, "addressdetails": 1}
     if pais:
-        params["countrycodes"] = PAISES_OSM.get(str(pais).upper())
+        params["codigos_pais"] = PAISES_OSM.get(str(pais).upper())      # solo busca en se país
 
     r = requests.get(URL_NOMINATIM, params=params, headers=HEADERS_OSM, timeout=10)
     r.raise_for_status()
-    time.sleep(1)  # Nominatim solo permite una consulta por segundo como máximo 
+    time.sleep(1)  # esperamos 1 segundo entre consultas (Nominatim solo permite una consulta por segundo como máximo )
     resultados = r.json()
 
     if len(resultados) == 0:
@@ -96,7 +94,7 @@ def coordenadas_estadios(excel="estadiosWC26.xlsx"):
     Parte del excel con los nombres de estadios y añade su latitud y longitud.
     Si ya tenemos guardado datos_osm_estadios.csv, lo lee para no repetir llamadas.
     """
-    if os.path.exists("datos_osm_estadios.csv"):
+    if os.path.exists("datos_osm_estadios.csv"):        # Para no repetir las llamadas si ya tenemos el csv
         return pd.read_csv("datos_osm_estadios.csv")
 
     estadios = pd.read_excel(excel)
@@ -136,8 +134,8 @@ def coordenadas_estadios(excel="estadiosWC26.xlsx"):
 
     estadios["latitud"] = latitudes
     estadios["longitud"] = longitudes
-    estadios["pais_osm"] = paises
-    estadios["busqueda"] = busquedas
+    estadios["pais_osm"] = paises   # País seguún OpenStreetMap (para revisarlo)
+    estadios["busqueda"] = busquedas    # texto con el que se ha encontrado
     estadios.to_csv("datos_osm_estadios.csv", index=False)
     
     return estadios
@@ -158,6 +156,37 @@ def revisar_coordenadas(estadios):
         elif pais not in ["US", "MX", "CA"]:
             problemas.append(f"{estadio}: cae fuera de EE.UU., México o Canadá (en {pais})")
     return problemas
+
+
+# ------------------------------------------
+# 3. Partidos y goles por estadio
+# ------------------------------------------
+
+
+RONDAS = {"Group Stage": "Fase de Grupos", "Round of 32": "Dieciseisavos", "Round of 16": "Octavos",
+          "Quarter-finals": "Cuartos", "Semi-finals": "Semifinales",
+          "Third-place match": "Tercer puesto", "Final": "Final"}  # rondas en español y en el orden del torneo
+
+
+def partidos_por_estadio(estadios, ronda="Todas"):
+    """
+    Cuenta los partidos jugados y suma los goles marcados (locales + visitantes), (sin
+    contar las tandas de penaltis) en cada estadio. Lo une a las coordenadas.
+    Se usa ronda para filtrar una ronda concreta.
+    """
+    partidos = pd.read_excel("partidosWC26.xlsx")
+    partidos["ronda_es"] = partidos["ronda"].replace(RONDAS)
+    if ronda != "Todas":
+        partidos = partidos[partidos["ronda_es"] == ronda]
+
+    partidos = partidos.assign(goles=partidos["marcador_local"] + partidos["marcador_visitante"])
+    resumen = partidos.groupby("estadio").agg(partidos=("index_partido", "count"), goles=("goles", "sum")).reset_index()
+    resumen["goles_por_partido"] = (resumen["goles"] / resumen["partidos"]).round(2)
+
+    # Usamos inner porque si en una ronda no se jugó en un estadio, no queremos que ese estadio salga en el mapa
+    datos = estadios.merge(resumen, on="estadio", how="inner")  
+    return datos.dropna(subset=["latitud", "longitud"])     # quitamos los que no tengan coordenadas
+
 
 
 # ----- FIN PARTE 2 -----
