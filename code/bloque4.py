@@ -218,11 +218,36 @@ def mapa_estadios(datos, titulo):
     
     return fig
 
-st.plotly_chart(mapa_estadios(partidos_por_estadio(coordenadas_estadios()), "Prueba"))
+
+# ------------------------------------------
+# 5. Selector de ronda y función parte2()
+# ------------------------------------------
 
 
+def parte2():
+    st.header("Estadios del Mundial 2026")
+
+    leer_estadios()
+    estadios = coordenadas_estadios("estadiosWC26.xlsx")
+    problemas = revisar_coordenadas(estadios)
+    if len(problemas) > 0:
+        st.info("Revisar: " + "; ".join(problemas))
+    else:
+        st.write(f"Todos los {len(estadios)} estadios localizados en EE.UU, México o Canadá.")
+
+    ronda = st.sidebar.selectbox("Ronda", ["Todas"] + list(RONDAS.values()))
+    datos = partidos_por_estadio(estadios, ronda)
+    if datos.empty: # por si en una ronda no hay partidos
+        st.info("No hay partidos en esta ronda.")
+        return
+
+    titulo = "Estadios del Mundial 2026 - " + ("todas las rondas" if ronda == "Todas" else ronda)
+    st.plotly_chart(mapa_estadios(datos, titulo))
+
+    # Tabla con los datos del mapa, de más a menos partidos
+    st.dataframe(datos[["estadio", "ciudad_partido", "pais_partido", "partidos", "goles",
+                        "goles_por_partido", "latitud", "longitud"]].sort_values("partidos", ascending=False))
 
 
-
-
+parte2()
 # ----- FIN PARTE 2 -----
