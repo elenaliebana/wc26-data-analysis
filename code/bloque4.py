@@ -6,12 +6,13 @@ import requests
 import plotly.express as px
 import streamlit as st
 import re
+import time
 
 st.set_page_config(page_title="Mundial 2026", layout="wide")
 st.title("Mundial 2026: Bloque 4")
 
 # =====================================================================
-# PARTE 1 (ELENA)
+# PARTE 1 
 # =====================================================================
 
 TOKEN = "ae376115d8994dbdb72ff027c1970d86"
@@ -89,7 +90,7 @@ def parte1():
     # Distribución de las fechas de nacimiento
     # --------------------------------------------------------------- 
 
-    st.header("Parte 1: jugadores y ligas")
+    st.header("Jugadores y ligas")
 
     mundial = descargar_mundial()
     mundial = mundial[mundial["position"] != "Coach"].copy() # La la API incluye también a los entrenadores, que no son jugadores
@@ -118,7 +119,11 @@ def parte1():
     st.plotly_chart(fig)
 
     primer_semestre = (mundial["mes_nacimiento"].dropna() <= 6).mean() * 100
-    st.write(f"Nacidos entre enero y junio: {primer_semestre:.1f}%")
+    st.metric("Nacidos entre enero y junio", f"{primer_semestre:.1f}%")
+    st.write("Conclusión: hay más jugadores nacidos en la primera mitad del año (enero a junio) que en la segunda. "
+             "Esto coincide con el llamado efecto de la edad relativa: en las categorías inferiores, los que nacen a principio de año "
+             "son algo más desarrollados que sus compañeros y tienen más opciones de llegar a la élite. "
+             "No demuestra una causa, solo muestra que los datos van en esa dirección.")
 
     # ---------------------------------------------------------------
     # Jugadores en las 5 Grandes Ligas
@@ -142,7 +147,7 @@ def parte1():
     # Total de jugadores, y cuántos de ellos tienen una liga distinta de "Otra"
     total = len(jugadores)
     en_grandes = (jugadores["liga"] != "Otra").sum()
-    st.write(f"Jugadores en las 5 Grandes Ligas: {en_grandes} de {total} ({en_grandes / total * 100:.1f}%)")
+    st.metric("Jugadores en las 5 Grandes Ligas", f"{en_grandes / total * 100:.1f}%", help=f"{en_grandes} de {total} jugadores") # help añade un icono de ? para ver el total de jugadores
     # Ligas más representadas
     # Cuento los jugadores de cada liga y los ordeno de más a menos
     por_liga = jugadores.groupby("liga").size().reset_index(name="jugadores")
@@ -159,6 +164,9 @@ def parte1():
     fig.update_layout(showlegend=False, bargap=0.25, yaxis_range=[0, por_liga["jugadores"].max() * 1.15])
     st.plotly_chart(fig)
 
+    st.write("Conclusión: la Premier League es la liga con más jugadores en el Mundial, seguida de la Bundesliga, la Ligue 1, La Liga y la Serie A. "
+             "Aun así, la mayoría de los jugadores juega en ligas distintas a estas cinco.")
+
     # Distribución de cada selección entre las ligas
     # Esta vez agrupo por selección y liga. Así sé cuántos jugadores de cada selección juegan en cada liga
     por_seleccion = jugadores.groupby(["seleccion_nacional", "liga"]).size().reset_index(name="jugadores")
@@ -173,6 +181,8 @@ def parte1():
     fig.update_layout(bargap=0.2, margin=dict(t=110),
                       legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0, title_text=""))
     st.plotly_chart(fig)
+    st.write("Conclusión: selecciones como Inglaterra, Alemania o España tienen una gran parte de su plantilla en su propia liga, "
+             "mientras que otras, como Arabia Saudí, Qatar, Irak, Irán o Panamá, tienen a casi todos sus jugadores en otras ligas.")
 
     # Comparación con los Mundiales anteriores
     # Los datos de 2018 y 2022 son los que daba el enunciado (jugadores totales y jugadore en las 5 Grandes Ligas). Los de 2026 son los que he calculado yo arriba
@@ -193,28 +203,16 @@ def parte1():
     fig.update_traces(offsetgroup=None, alignmentgroup=None, texttemplate="%{text}%", textposition="outside")
     fig.update_layout(showlegend=False, bargap=0.45, yaxis_range=[0, 65])
     st.plotly_chart(fig)
-
+    st.info(f"Conclusión: en 2026 solo el {en_grandes / total * 100:.1f}% de los jugadores juega en las 5 Grandes Ligas, frente al 52.3% de Rusia 2018 y el 50.2% de Qatar 2022. "
+            "Una posible explicación es que con 48 selecciones en vez de 32 entran más equipos de países cuyos jugadores juegan sobre todo en otras ligas. "
+            "Hay que tener en cuenta que los datos de 2018 y 2022 vienen del enunciado y los de 2026 los hemos calculado nosotros emparejando los nombres de los clubes, "
+            "así que algún club podría haberse quedado en 'Otra' por escribirse distinto.")
 parte1()
-
-# ----- FIN PARTE 1 -----
-
-
-
-
-
+st.divider()
 
 # =====================================================================
-# PARTE 2 (MARIA)
+# PARTE 2 
 # =====================================================================
-
-import os
-import re
-import time
-
-import pandas as pd
-import plotly.express as px
-import requests
-import streamlit as st
 
 # ------------------------------------------
 # 1. Leer los estadios
@@ -228,7 +226,7 @@ def nombre_real(estadio):
     encontrado = re.search(r"\(([^)]+)\)", estadio)
     if encontrado:
         return encontrado.group(1)
-    return estadio     # si no hay paréntesis lo dejamos igual
+    return estadio # si no hay paréntesis lo dejamos igual
 
 
 def leer_estadios():
@@ -241,19 +239,18 @@ def leer_estadios():
     estadios = partidos[["estadio", "ciudad_partido", "pais_partido"]].drop_duplicates()
     estadios = estadios.reset_index(drop=True)
     estadios["nombre_real"] = estadios["estadio"].apply(nombre_real)
-    estadios.to_excel("estadiosWC26.xlsx", index=False)        # Excel con los nombres de los estadios
+    if not os.path.exists("estadiosWC26.xlsx"): # solo lo creamos la primera vez
+        estadios.to_excel("estadiosWC26.xlsx", index=False) # Excel con los nombres de los estadios
     return estadios 
-
 
 
 # ------------------------------------------
 # 2. Consultar las coordenadas
 # ------------------------------------------
 
-
 # Para pasar de un nombre a coordenadas con Nominatim (buscador oficial de OSM)
-URL_NOMINATIM = "https://nominatim.openstreetmap.org/search?q=<texto>&format=jsonv2"
-HEADERS_OSM = {"User-Agent": "wc26-data-analysis/1.0 (proyecto universitario ICAI)"}    # identificarse
+URL_NOMINATIM = "https://nominatim.openstreetmap.org/search"
+HEADERS_OSM = {"User-Agent": "wc26-data-analysis/1.0 (proyecto universitario ICAI)"} # identificarse
 PAISES_OSM = {"USA": "us", "MEX": "mx", "CAN": "ca"}  # código del excel -> código de Nominatim
 
 def buscar_coordenadas(texto, pais=None):
@@ -261,7 +258,7 @@ def buscar_coordenadas(texto, pais=None):
     
     params = {"q": texto, "format": "jsonv2", "limit": 5, "addressdetails": 1}
     if pais:
-        params["codigos_pais"] = PAISES_OSM.get(str(pais).upper())      # solo busca en se país
+        params["countrycodes"] = PAISES_OSM.get(str(pais).upper()) # solo busca en se país
 
     r = requests.get(URL_NOMINATIM, params=params, headers=HEADERS_OSM, timeout=10)
     r.raise_for_status()
@@ -276,13 +273,12 @@ def buscar_coordenadas(texto, pais=None):
     return resultados[0]
 
 
-
 def coordenadas_estadios(excel="estadiosWC26.xlsx"):
     """
     Parte del excel con los nombres de estadios y añade su latitud y longitud.
     Si ya tenemos guardado datos_osm_estadios.csv, lo lee para no repetir llamadas.
     """
-    if os.path.exists("datos_osm_estadios.csv"):        # Para no repetir las llamadas si ya tenemos el csv
+    if os.path.exists("datos_osm_estadios.csv"): # Para no repetir las llamadas si ya tenemos el csv
         return pd.read_csv("datos_osm_estadios.csv")
 
     estadios = pd.read_excel(excel)
@@ -323,11 +319,10 @@ def coordenadas_estadios(excel="estadiosWC26.xlsx"):
     estadios["latitud"] = latitudes
     estadios["longitud"] = longitudes
     estadios["pais_osm"] = paises   # País seguún OpenStreetMap (para revisarlo)
-    estadios["busqueda"] = busquedas    # texto con el que se ha encontrado
+    estadios["busqueda"] = busquedas  # texto con el que se ha encontrado
     estadios.to_csv("datos_osm_estadios.csv", index=False)
     
     return estadios
-
 
 
 def revisar_coordenadas(estadios):
@@ -349,7 +344,6 @@ def revisar_coordenadas(estadios):
 # ------------------------------------------
 # 3. Partidos y goles por estadio
 # ------------------------------------------
-
 
 RONDAS = {"Group Stage": "Fase de Grupos", "Round of 32": "Dieciseisavos", "Round of 16": "Octavos",
           "Quarter-finals": "Cuartos", "Semi-finals": "Semifinales",
@@ -403,7 +397,7 @@ def mapa_estadios(datos, titulo):
     # Algunos ajustes de presentación
     fig.update_layout(template="plotly_white", title=titulo)
     fig.update_traces(marker_line_width=1, marker_line_color="#424242") # borde gris oscuro para que se vean también las burbujas más claritas
-    
+    fig.update_geos(showcountries=True, countrycolor="#9E9E9E", showland=True, landcolor="#F5F5F5", showocean=True, oceancolor="#E3F2FD") # diferencia en el mapa el mar / tierra etc
     return fig
 
 
@@ -423,7 +417,8 @@ def parte2():
     else:
         st.write(f"Todos los {len(estadios)} estadios localizados en EE.UU, México o Canadá.")
 
-    ronda = st.sidebar.selectbox("Ronda", ["Todas"] + list(RONDAS.values()))
+    columna, _ = st.columns([1, 3])
+    ronda = columna.selectbox("Ronda", ["Todas"] + list(RONDAS.values()))
     datos = partidos_por_estadio(estadios, ronda)
     if datos.empty: # por si en una ronda no hay partidos
         st.info("No hay partidos en esta ronda.")
@@ -433,9 +428,6 @@ def parte2():
     st.plotly_chart(mapa_estadios(datos, titulo))
 
     # Tabla con los datos del mapa, de más a menos partidos
-    st.dataframe(datos[["estadio", "ciudad_partido", "pais_partido", "partidos", "goles",
-                        "goles_por_partido", "latitud", "longitud"]].sort_values("partidos", ascending=False))
-
+    st.dataframe(datos[["estadio", "ciudad_partido", "pais_partido", "partidos", "goles", "goles_por_partido", "latitud", "longitud"]].sort_values("partidos", ascending=False), hide_index=True)
 
 parte2()
-# ----- FIN PARTE 2 -----
