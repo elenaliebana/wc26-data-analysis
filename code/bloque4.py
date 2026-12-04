@@ -188,5 +188,41 @@ def partidos_por_estadio(estadios, ronda="Todas"):
     return datos.dropna(subset=["latitud", "longitud"])     # quitamos los que no tengan coordenadas
 
 
+# ------------------------------------------
+# 4. Mapa con burbujas
+# ------------------------------------------
+
+
+def mapa_estadios(datos, titulo):
+    """Mapa de Norteamérica con una burbuja por estadio"""
+
+    # scatter_geo es como px.scatter, pero en vez de x e y recibe la latitud y la longitud
+    fig = px.scatter_geo(
+        datos,
+        lat="latitud",
+        lon="longitud",
+        size="partidos", # tamaño de la burbuja = partidos jugados
+        color="goles", # color de la burbuja = goles marcados
+        hover_name="estadio",
+        hover_data={"ciudad_partido": True, "goles_por_partido": ":.2f"},
+        labels={"partidos": "Partidos", "goles": "Goles", "ciudad_partido": "Ciudad",
+                "goles_por_partido": "Goles por partido"},
+        scope="north america", # para que solo se vea Norteamérica
+        fitbounds="locations", # acerca el mapa a la zona de los estadios
+        color_continuous_scale="Reds", # cuanto más oscuro = más goles
+        size_max=20 # limita el tamaño de las burbujas (para que no salgan muy grandes)
+    )
+    # Algunos ajustes de presentación
+    fig.update_layout(template="plotly_white", title=titulo)
+    fig.update_traces(marker_line_width=1, marker_line_color="#424242") # borde gris oscuro para que se vean también las burbujas más claritas
+    
+    return fig
+
+st.plotly_chart(mapa_estadios(partidos_por_estadio(coordenadas_estadios()), "Prueba"))
+
+
+
+
+
 
 # ----- FIN PARTE 2 -----
