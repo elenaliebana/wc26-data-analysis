@@ -130,12 +130,12 @@ COLORES_PIE= {
     "Penalty Shootout Goal (a favor)": "#69DE79",
     "Penalty Shootout Miss (a favor)": "#D78745",
 
-    "Goal (en contra)": "#00C2A8",                 
-    "Assist (en contra)": "#4FC3F7",              
-    "Yellow Card (en contra)": "#FFE600",          
-    "Red Card (en contra)": "#FF6F91",             
-    "Penalty Shootout Goal (en contra)": "#B6E800", 
-    "Penalty Shootout Miss (en contra)": "#FF6D00"} 
+    "Goal (en contra)": "#8CC79B",
+    "Assist (en contra)": "#A8AEF0",
+    "Yellow Card (en contra)": "#F6DE9E",
+    "Red Card (en contra)": "#E39CA8",
+    "Penalty Shootout Goal (en contra)": "#B4E3BC",
+    "Penalty Shootout Miss (en contra)": "#EDC39E",} 
 
 fig3 = px.pie(
     grupos,
@@ -203,7 +203,7 @@ fig4 = px.scatter(
 
 )
 
-fig4.update_traces(marker_size = 20)
+fig4.update_traces(marker_size = 8, marker_opacity = 0.7)
 st.plotly_chart(fig4, use_container_width=True)
 
 correlacion = j4["valor_mercado"].corr(j4["calificacion_media"])   
@@ -212,7 +212,6 @@ st.metric("Correlación valor de mercado - calificación media", f"{correlacion:
 ## 5) Top 15 en una métrica
 st.subheader("5. Top 15 jugadores en una métrica")
 st.sidebar.header("Filtros del gráfico 5")
-metrica = st.sidebar.selectbox("Métrica",["goles_min", "goles_asist_min", "asist_min", "concedidos_min", "amarillas_min", "rojas_min", "rendimiento"])
 
 jugadores = jugadores.sort_values("valor_mercado", ascending=False).reset_index(drop=True) 
 jugadores["ranking_valor"] = jugadores.index + 1
@@ -231,8 +230,25 @@ j5["rojas_min"] = j5["tarjetas_rojas"] / j5["minutos_jugados"]
 j5["rendimiento"] = (3 * j5["goles_min"] + 2 * j5["asist_min"] + 1 * j5["goles_asist_min"]
                      - 1 * j5["concedidos_min"] - 2 * j5["amarillas_min"] - 3 * j5["rojas_min"])
 
-top = j5.sort_values(metrica, ascending=False).head(15)
-top = top.sort_values(metrica)
+METRICAS = {
+    "Goles por minuto":("goles_min", True),
+    "Goles + asistencias por min":("goles_asist_min", True),
+    "Asistencias por minuto": ("asist_min", True),
+    "Goles encajados por minuto (porteros)": ("concedidos_min", False),
+    "Amarillas por minuto": ("amarillas_min", False),
+    "Rojas por minuto": ("rojas_min", False),
+    "Rendimiento": ("rendimiento", True),}
+
+nombre_metrica = st.sidebar.selectbox("Métrica", list(METRICAS.keys()))
+metrica, mas_es_mejor = METRICAS[nombre_metrica]
+
+j5_f = j5.copy()
+j5_f = j5_f[j5_f[metrica] > 0]
+if metrica == "concedidos_min":
+    j5_f = j5_f[j5_f["posicion"] == "Portero"] # solo porteros
+# los mejores 15: los de mayor valor si más es mejor, los de menor valor si no
+top = j5_f.sort_values(metrica, ascending=not mas_es_mejor).head(15)
+top = top.sort_values(metrica, ascending=mas_es_mejor)   # para que el mejor salga arriba en el gráfico
 
 fig5 = px.bar(
     top,
@@ -242,19 +258,20 @@ fig5 = px.bar(
     text="ranking_valor", # número escrito en la barra
     color_discrete_sequence = ["#93101D"],
     height = 550,                   
-    title="Top 15 (+ puesto en valor de mercado)",
-    labels={metrica: "Valor de la métrica", "nombre_jugador": "Jugador", "ranking_valor": "Valor ranking"}
+    title=f"Top 15 · {nombre_metrica}" + ("" if mas_es_mejor else " (menos es mejor)") + " (+ puesto en valor de mercado)",
+    labels={metrica: nombre_metrica, "nombre_jugador": "Jugador", "ranking_valor": "Valor ranking"}
 )
 
 fig5.update_traces(textangle = 0, textposition = "outside", cliponaxis = False) # Posiciona el número al lado de la barra (ángulo 0, posición fuera, cliponaxis = False evita que se corte el número)
 st.plotly_chart(fig5, use_container_width=True)
+
 
 # Métricas útiles
 mejor = top.iloc[-1]   
 c1, c2, c3 = st.columns(3)
 c1.metric("Nº 1 del top", mejor["nombre_jugador"])
 c2.metric("Selección", mejor["seleccion_nacional"])
-c3.metric(metrica, f"{mejor[metrica]:.4f}") 
+c3.metric(nombre_metrica, f"{mejor[metrica]:.4f}")
 
 ## 6) Gráfico de burbujas
 st.subheader("6. Minutos jugados, calificación media y valor de mercado")
@@ -357,7 +374,7 @@ fig8 = px.scatter(
     size = "tamaño",
     size_max = 12,
     hover_data = {"tamaño": False}, # No mostrar el tamaño al pasar el ratón
-    color_discrete_map = {"Partido": "#93101D", "Media": "#D6D609"}, # Colores para la media y el partido
+    color_discrete_map = {"Partido": "#93101D", "Media": "#333333"}, # Colores para la media y el partido
     category_orders = {"tipo": ["Media", "Partido"]}, # La media se dibuja primero y los partidos encima
     height = max(400, 40 * len(medias)), # Más árbitros, más alto
     title = "Índice de intervención arbitral por árbitro",
